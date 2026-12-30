@@ -1,0 +1,1134 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="pillowfort:mobile-ready" content="any">
+  <title>雲の向こうへ！校庭カイト</title>
+  <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+  <script type="importmap">
+  {"imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+  }}
+  </script>
+  <style>
+    @font-face {
+      font-family: 'VarelaRound';
+      src: url('assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'SpaceMono';
+      src: url('assets/fonts/SpaceMono-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-display: swap;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #4fa4f4;
+      font-family: 'VarelaRound', 'Hiragino Maru Gothic ProN', 'Yu Gothic UI', 'Meiryo', sans-serif;
+      color: #ffffff;
+      user-select: none;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: block;
+      touch-action: none;
+    }
+
+    /* Overlay container */
+    #ui-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+
+    /* Title Screen */
+    #title-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(16, 62, 128, 0.28) 0%, rgba(16, 48, 96, 0.50) 100%);
+      transition: opacity 0.35s ease;
+      z-index: 30;
+    }
+    #title-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .title-card {
+      background: rgba(12, 30, 62, 0.86);
+      border: 2px solid rgba(255, 220, 128, 0.48);
+      border-radius: 24px;
+      padding: 20px 24px;
+      max-width: 560px;
+      width: 100%;
+      max-height: calc(100dvh - 28px);
+      overflow-y: auto;
+      text-align: center;
+      box-shadow: 0 18px 42px rgba(8, 24, 56, 0.42);
+    }
+
+    .title-badge {
+      display: inline-block;
+      background: linear-gradient(135deg, #d92626 0%, #f06529 55%, #ffc947 100%);
+      color: #fffdf5;
+      border: 1px solid rgba(255, 232, 148, 0.75);
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      padding: 4px 15px;
+      border-radius: 999px;
+      text-shadow: 0 1px 3px rgba(60, 10, 0, 0.45);
+      margin-bottom: 8px;
+    }
+
+    .title-heading {
+      font-size: clamp(24px, 4.6vw, 36px);
+      font-weight: 900;
+      line-height: 1.22;
+      color: #ffffff;
+      text-shadow: 0 3px 10px rgba(0, 20, 60, 0.55);
+      margin-bottom: 8px;
+    }
+
+    .title-sub {
+      font-size: 14px;
+      line-height: 1.5;
+      color: #dceeff;
+      margin-bottom: 12px;
+    }
+
+    /* Kite Selection Cards (Title & Clear) */
+    .kite-picker-section {
+      margin-bottom: 14px;
+      text-align: left;
+    }
+    .kite-picker-label {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #ffd866;
+      margin-bottom: 7px;
+      text-align: center;
+      letter-spacing: 0.04em;
+    }
+    .kite-card-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .kite-card {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 10px 8px 9px;
+      border-radius: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.09);
+      color: #ffffff;
+      font-family: inherit;
+      cursor: pointer;
+      text-align: center;
+      min-height: 44px;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+    .kite-card:hover {
+      background: rgba(255, 255, 255, 0.15);
+      transform: translateY(-1px);
+    }
+    .kite-card:active {
+      transform: scale(0.97);
+    }
+    .kite-card.active {
+      border-color: var(--kite-accent, #ffd866);
+      background: rgba(255, 255, 255, 0.20);
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18), 0 6px 16px rgba(0, 16, 44, 0.36);
+    }
+    .kite-card-icon {
+      width: 34px;
+      height: 34px;
+      display: block;
+      flex-shrink: 0;
+    }
+    .kite-card-name {
+      font-size: 13.5px;
+      font-weight: 900;
+      color: #ffffff;
+      line-height: 1.2;
+    }
+    .kite-card-tag {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(10, 26, 54, 0.72);
+      border: 1px solid var(--kite-accent, #ffd866);
+      color: var(--kite-accent, #ffd866);
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    .kite-card-desc {
+      font-size: 11px;
+      line-height: 1.35;
+      color: #dceeff;
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+
+    .controls-box {
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      text-align: left;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #eef6ff;
+    }
+    .controls-box strong {
+      color: #ffd866;
+    }
+
+    .primary-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 200px;
+      min-height: 48px;
+      padding: 11px 28px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffce47 0%, #ff8c24 100%);
+      color: #241300;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #c45b08, 0 10px 24px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, opacity 0.2s ease;
+    }
+    .primary-btn:hover { transform: translateY(-1px); }
+    .primary-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 #c45b08, 0 5px 12px rgba(0, 0, 0, 0.3);
+    }
+    .primary-btn[data-gate="loading"] {
+      opacity: 0.7;
+      cursor: wait;
+    }
+
+    /* Gameplay HUD (no backdrop-filter over live WebGL canvas for max GPU speed) */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+    #hud.visible { display: flex; }
+
+    .hud-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    /* Leave space at top-left for mobile host Play menu */
+    .hud-top-spacer {
+      width: 56px;
+      flex-shrink: 0;
+    }
+
+    .hud-altitude-panel {
+      flex: 1;
+      max-width: 390px;
+      background: rgba(12, 28, 56, 0.80);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      border-radius: 16px;
+      padding: 8px 14px 10px;
+      box-shadow: 0 6px 18px rgba(0, 18, 48, 0.26);
+    }
+
+    .alt-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+    .alt-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: #bfe0ff;
+    }
+    .alt-value {
+      font-family: 'SpaceMono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      color: #ffffff;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+    }
+    .alt-goal {
+      font-size: 13px;
+      color: #ffd866;
+      font-weight: 700;
+    }
+
+    .alt-bar-track {
+      position: relative;
+      height: 14px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+    .alt-cloud-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 70%;
+      width: 26%;
+      background: rgba(255, 255, 255, 0.28);
+      border-left: 1px dashed rgba(255, 255, 255, 0.65);
+    }
+    .alt-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #47d1ff 0%, #7fffa8 65%, #ffe052 100%);
+    }
+
+    .hud-right-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .hud-right-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .minimap-panel {
+      background: rgba(12, 28, 56, 0.84);
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      border-radius: 16px;
+      padding: 6px 8px 7px;
+      box-shadow: 0 8px 20px rgba(0, 18, 48, 0.34);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .minimap-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      line-height: 1.1;
+    }
+
+    .minimap-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #d8eeff;
+    }
+
+    .minimap-wind-tag {
+      font-size: 11px;
+      font-weight: 800;
+      color: #6ceeff;
+      background: rgba(18, 66, 112, 0.72);
+      border: 1px solid rgba(108, 238, 255, 0.42);
+      border-radius: 999px;
+      padding: 1px 6px;
+      white-space: nowrap;
+    }
+
+    #minimap-canvas {
+      display: block;
+      width: 164px;
+      height: 128px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .minimap-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #cfe6ff;
+      padding: 0 2px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+    }
+
+    .dot-player {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ffd84d;
+      border: 1px solid #182438;
+    }
+
+    .dot-kite {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      transform: rotate(45deg);
+      background: #ff4d5a;
+      border: 1px solid #ffffff;
+    }
+
+    .dot-wind {
+      display: inline-block;
+      width: 9px;
+      height: 3px;
+      border-radius: 2px;
+      background: #5ce6ff;
+    }
+
+    .wind-panel {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(12, 28, 56, 0.80);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      border-radius: 16px;
+      padding: 6px 12px;
+    }
+
+    .wind-compass {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    #wind-arrow {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+
+    .wind-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.2;
+    }
+    .wind-label {
+      font-size: 11px;
+      color: #b8dcff;
+      font-weight: 700;
+    }
+    .wind-speed {
+      font-family: 'SpaceMono', monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
+      background: rgba(12, 28, 56, 0.82);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 0 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 16, 40, 0.25);
+    }
+    .icon-btn:active { transform: scale(0.95); }
+
+    /* Top-Center Status Toast */
+    #status-banner {
+      position: fixed;
+      top: max(76px, calc(env(safe-area-inset-top) + 70px));
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(14, 34, 68, 0.86);
+      border: 1.5px solid rgba(255, 218, 102, 0.75);
+      border-radius: 999px;
+      padding: 7px 18px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff4c2;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 8px 20px rgba(0, 14, 38, 0.35);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      text-align: center;
+      max-width: 90vw;
+      white-space: nowrap;
+    }
+    #status-banner.hidden {
+      opacity: 0;
+      transform: translate(-50%, -6px);
+    }
+
+    /* Bottom-Left Touch String Swipe Pad */
+    #string-swipe-pad {
+      position: fixed;
+      left: max(14px, env(safe-area-inset-left));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      width: 82px;
+      height: 156px;
+      border-radius: 22px;
+      background: rgba(12, 28, 56, 0.78);
+      border: 2px solid rgba(255, 255, 255, 0.34);
+      box-shadow: 0 8px 22px rgba(0, 16, 44, 0.38);
+      pointer-events: auto;
+      touch-action: none;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 6px;
+      z-index: 20;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    #string-swipe-pad.touch-visible {
+      display: flex;
+    }
+    #string-swipe-pad[data-dir="up"] {
+      border-color: #6ce5ff;
+      background: rgba(14, 52, 88, 0.86);
+    }
+    #string-swipe-pad[data-dir="down"] {
+      border-color: #ffd866;
+      background: rgba(54, 40, 16, 0.86);
+    }
+    .swipe-end-label {
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.15;
+      text-align: center;
+      color: #dff2ff;
+      pointer-events: none;
+    }
+    .swipe-end-label.down {
+      color: #ffe388;
+    }
+    .swipe-rail {
+      position: relative;
+      width: 34px;
+      flex: 1;
+      margin: 6px 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    #string-swipe-thumb {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #ffffff 0%, #c8e6ff 100%);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+      transition: transform 0.06s linear, background 0.12s ease;
+      pointer-events: none;
+    }
+    #string-swipe-pad[data-dir="up"] #string-swipe-thumb {
+      background: linear-gradient(180deg, #9ef5ff 0%, #32c5ff 100%);
+    }
+    #string-swipe-pad[data-dir="down"] #string-swipe-thumb {
+      background: linear-gradient(180deg, #ffe98a 0%, #ff9d2e 100%);
+    }
+
+    /* Bottom Telemetry Bar */
+    .hud-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+    #hud.touch-mode .hud-bottom {
+      padding-left: 96px;
+      align-items: flex-end;
+    }
+
+    .telemetry-pill {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: rgba(12, 28, 56, 0.80);
+      border: 1.5px solid rgba(255, 255, 255, 0.26);
+      border-radius: 16px;
+      padding: 8px 16px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .stat-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+    }
+    .stat-label {
+      color: #b8dcff;
+      font-weight: 700;
+    }
+    .stat-num {
+      font-family: 'SpaceMono', monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .tension-track {
+      width: 72px;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      overflow: hidden;
+    }
+    .tension-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #5be3ff, #62f58d, #ffbe3b);
+      border-radius: 999px;
+    }
+
+    /* In-Game Ground-Ready Kite Switcher */
+    #ingame-kite-picker {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      background: rgba(12, 28, 56, 0.84);
+      border: 1.5px solid rgba(255, 255, 255, 0.30);
+      border-radius: 16px;
+      padding: 7px 10px 8px;
+      box-shadow: 0 8px 20px rgba(0, 16, 44, 0.34);
+      pointer-events: auto;
+      max-width: 100%;
+    }
+    #ingame-kite-picker.visible {
+      display: flex;
+    }
+    .ingame-picker-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #ffd866;
+      flex-wrap: wrap;
+      text-align: center;
+    }
+    .ingame-picker-trait {
+      color: #dceeff;
+      font-weight: 700;
+    }
+    .ingame-kite-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .kite-pill-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 6px 12px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.09);
+      color: #ffffff;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .kite-pill-btn:active { transform: scale(0.96); }
+    .kite-pill-btn.active {
+      border-color: var(--kite-accent, #ffd866);
+      background: rgba(255, 255, 255, 0.22);
+      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.18);
+    }
+    .kite-pill-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--kite-accent, #ffd866);
+      border: 1.5px solid #ffffff;
+      flex-shrink: 0;
+    }
+    .kite-pill-text {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      line-height: 1.15;
+    }
+    .kite-pill-name {
+      font-size: 13px;
+      font-weight: 900;
+      color: #ffffff;
+      white-space: nowrap;
+    }
+    .kite-pill-tag {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--kite-accent, #ffd866);
+      white-space: nowrap;
+    }
+
+    .hud-kite-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      font-size: 13px;
+      font-weight: 800;
+      color: #ffffff;
+      white-space: nowrap;
+    }
+    .hud-kite-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff5b4d;
+      border: 1px solid #ffffff;
+    }
+
+    .controls-hint {
+      font-size: 12px;
+      color: rgba(235, 246, 255, 0.94);
+      background: rgba(10, 22, 46, 0.68);
+      border-radius: 999px;
+      padding: 4px 14px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+
+    /* Clear Screen */
+    #clear-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(20, 74, 152, 0.35), rgba(14, 38, 86, 0.62));
+      z-index: 40;
+    }
+    #clear-overlay.visible { display: flex; }
+
+    .clear-card {
+      background: rgba(14, 34, 68, 0.90);
+      border: 2px solid rgba(255, 224, 102, 0.72);
+      border-radius: 26px;
+      padding: 24px 28px;
+      max-width: 480px;
+      width: 100%;
+      max-height: calc(100dvh - 28px);
+      overflow-y: auto;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(6, 20, 50, 0.5);
+    }
+    .clear-title {
+      font-size: clamp(24px, 5vw, 32px);
+      font-weight: 900;
+      color: #ffe05c;
+      text-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+      margin-bottom: 6px;
+    }
+    .clear-sub {
+      font-size: 14.5px;
+      color: #e4f3ff;
+      margin-bottom: 14px;
+    }
+    .clear-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .clear-stat-box {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 14px;
+      padding: 9px 8px;
+    }
+    .clear-stat-label {
+      font-size: 12px;
+      color: #b8dcff;
+      margin-bottom: 4px;
+    }
+    .clear-stat-val {
+      font-family: 'SpaceMono', monospace;
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .clear-kite-picker {
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 680px) {
+      .hud-top-spacer { width: 46px; }
+      .hud-altitude-panel { padding: 6px 10px 8px; }
+      .alt-value { font-size: 17px; }
+      .wind-panel { padding: 5px 8px; gap: 6px; }
+      .wind-compass { width: 28px; height: 28px; }
+      .minimap-panel { padding: 5px 6px 6px; border-radius: 13px; }
+      #minimap-canvas { width: 120px; height: 94px; }
+      .minimap-title, .minimap-wind-tag { font-size: 10px; }
+      .minimap-legend { font-size: 9px; gap: 4px; }
+      #status-banner {
+        left: 14px;
+        transform: none;
+        max-width: calc(100vw - 156px);
+        white-space: normal;
+        font-size: 12.5px;
+        padding: 6px 12px;
+      }
+      #status-banner.hidden {
+        transform: translateY(-6px);
+      }
+      .controls-hint { display: none; }
+      .telemetry-pill {
+        gap: 8px;
+        padding: 6px 10px;
+        margin-bottom: 4px;
+      }
+      .stat-item { font-size: 12px; }
+      .stat-num { font-size: 13px; }
+      .hud-kite-badge { font-size: 11.5px; padding: 2px 7px; }
+      .tension-track { width: 48px; }
+      .title-card, .clear-card { padding: 16px 14px; }
+      .kite-card { padding: 8px 5px 7px; }
+      .kite-card-icon { width: 28px; height: 28px; }
+      .kite-card-name { font-size: 12px; }
+      .kite-card-tag { font-size: 9.5px; padding: 1px 5px; }
+      .kite-card-desc { font-size: 10px; }
+      .kite-pill-btn { padding: 5px 9px; min-height: 44px; }
+      .kite-pill-name { font-size: 12px; }
+      .kite-pill-tag { font-size: 9.5px; }
+      #ingame-kite-picker { padding: 6px 8px; }
+    }
+
+    @media (max-height: 450px) {
+      .minimap-panel { padding: 4px 6px 5px; gap: 3px; }
+      #minimap-canvas { width: 122px; height: 92px; }
+      .minimap-legend { display: none; }
+      #title-overlay { padding: 10px 14px; }
+      .title-card { padding: 10px 16px; max-height: calc(100dvh - 16px); }
+      .title-badge { margin-bottom: 3px; font-size: 11px; padding: 2px 10px; }
+      .title-heading { font-size: 20px; line-height: 1.15; margin-bottom: 4px; }
+      .title-heading br { display: none; }
+      .title-sub { display: none; }
+      .kite-picker-section { margin-bottom: 6px; }
+      .kite-picker-label { font-size: 11.5px; margin-bottom: 4px; }
+      .kite-card { padding: 5px 6px; gap: 2px; }
+      .kite-card-icon { width: 22px; height: 22px; }
+      .kite-card-desc { display: none; }
+      .controls-box { padding: 6px 10px; margin-bottom: 8px; font-size: 11px; line-height: 1.35; }
+      .primary-btn { min-height: 44px; padding: 8px 24px; font-size: 16px; }
+      .ingame-picker-trait { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="ui-layer">
+    <!-- Title Overlay -->
+    <div id="title-overlay">
+      <div class="title-card">
+        <div class="title-badge">初春の空へ ｜ お正月 3D 校庭カイト</div>
+        <h1 class="title-heading">雲の向こうへ！<br>校庭カイト</h1>
+        <p class="title-sub">
+          お正月の校庭から富士山を望む大空へ！風を読んで糸を操り、<br>
+          白い雲の上（高度 100m）を目指そう！
+        </p>
+
+        <div class="kite-picker-section">
+          <div class="kite-picker-label">飛ばすカイトをえらぶ（3種類）</div>
+          <div class="kite-card-grid" id="title-kite-grid" role="radiogroup" aria-label="カイトの種類を選択">
+            <button type="button" class="kite-card active" data-kite-select="wadako" style="--kite-accent:#ff5b4d;" aria-pressed="true">
+              <svg class="kite-card-icon" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <polygon points="20,4 33,12 33,26 20,34 7,26 7,12" fill="#ff5b4d" stroke="#fff4d6" stroke-width="2" />
+                <circle cx="20" cy="19" r="5" fill="#ffd866" />
+                <path d="M16,33 Q14,37 17,39 M24,33 Q26,37 23,39" stroke="#ffd866" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <span class="kite-card-name">和凧</span>
+              <span class="kite-card-tag">バランス型</span>
+              <span class="kite-card-desc">揚力と安定性のバランスが良く扱いやすい</span>
+            </button>
+
+            <button type="button" class="kite-card" data-kite-select="delta" style="--kite-accent:#29c7ff;" aria-pressed="false">
+              <svg class="kite-card-icon" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <polygon points="20,4 36,30 20,25 4,30" fill="#1e88ff" stroke="#e6f9ff" stroke-width="2" stroke-linejoin="round" />
+                <polygon points="20,4 26,26 20,24 14,26" fill="#ffffff" />
+                <polygon points="30,20 36,30 28,27" fill="#ff9626" />
+                <polygon points="10,20 4,30 12,27" fill="#ff9626" />
+                <path d="M18,26 Q16,34 19,39 M22,26 Q24,34 21,39" stroke="#29c7ff" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <span class="kite-card-name">デルタカイト</span>
+              <span class="kite-card-tag">上昇・スピード型</span>
+              <span class="kite-card-desc">急上昇＆高速！横風や急操作は敏感</span>
+            </button>
+
+            <button type="button" class="kite-card" data-kite-select="parafoil" style="--kite-accent:#43e096;" aria-pressed="false">
+              <svg class="kite-card-icon" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <rect x="5" y="10" width="6" height="16" rx="3" fill="#ff7eb6" stroke="#ffffff" stroke-width="1.2" />
+                <rect x="11" y="8" width="6" height="19" rx="3" fill="#ffe052" stroke="#ffffff" stroke-width="1.2" />
+                <rect x="17" y="7" width="6" height="21" rx="3" fill="#43e096" stroke="#ffffff" stroke-width="1.2" />
+                <rect x="23" y="8" width="6" height="19" rx="3" fill="#ffe052" stroke="#ffffff" stroke-width="1.2" />
+                <rect x="29" y="10" width="6" height="16" rx="3" fill="#ff7eb6" stroke="#ffffff" stroke-width="1.2" />
+                <path d="M12,27 Q10,34 13,39 M20,28 Q22,34 19,39 M28,27 Q30,34 27,39" stroke="#ffe052" stroke-width="1.7" stroke-linecap="round" />
+              </svg>
+              <span class="kite-card-name">ふわっとカイト</span>
+              <span class="kite-card-tag">安定・微風型</span>
+              <span class="kite-card-desc">微風でも落ちにくく糸の張りが安定</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="controls-box" id="title-controls-copy">
+          <div><strong>移動：</strong>左クリック押しっぱなし / WASD / 矢印 / 左スティック</div>
+          <div><strong>カメラ回転：</strong>右ドラッグ / IJKL・ZC / 右スティック / L1・R1</div>
+          <div><strong>糸の操作：</strong>ホイール上下 / Space・Shift / Q・E / A・B</div>
+        </div>
+        <button id="start-btn" class="primary-btn" data-gate="loading">読み込み中...</button>
+      </div>
+    </div>
+
+    <!-- In-Game HUD -->
+    <div id="hud">
+      <div class="hud-top">
+        <div class="hud-top-spacer" aria-hidden="true"></div>
+
+        <div class="hud-altitude-panel">
+          <div class="alt-header">
+            <span class="alt-label">カイト高度</span>
+            <span class="alt-value" id="hud-alt">0.0 m</span>
+            <span class="alt-goal">雲の上 100m</span>
+          </div>
+          <div class="alt-bar-track">
+            <div class="alt-cloud-zone" title="雲の層"></div>
+            <div class="alt-bar-fill" id="hud-alt-fill"></div>
+          </div>
+        </div>
+
+        <div class="hud-right-col">
+          <div class="hud-right-group">
+            <div class="wind-panel">
+              <div class="wind-compass">
+                <svg id="wind-arrow" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 3L18 17L12 13.8L6 17L12 3Z" fill="#ffd866" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="wind-text">
+                <span class="wind-label">風向き・風速</span>
+                <span class="wind-speed" id="hud-wind">6.0 m/s</span>
+              </div>
+            </div>
+            <button id="mute-btn" class="icon-btn" title="サウンド切替">🔊</button>
+            <button id="reset-btn" class="icon-btn" title="最初から">↺</button>
+          </div>
+
+          <div class="minimap-panel" id="minimap-panel" aria-label="校庭マップ">
+            <div class="minimap-header">
+              <span class="minimap-title">校庭マップ</span>
+              <span class="minimap-wind-tag" id="minimap-wind-from">風: 南から</span>
+            </div>
+            <canvas id="minimap-canvas" width="164" height="128"></canvas>
+            <div class="minimap-legend">
+              <span class="legend-item"><i class="dot-player"></i>自分</span>
+              <span class="legend-item"><i class="dot-kite" id="minimap-kite-dot"></i>カイト</span>
+              <span class="legend-item"><i class="dot-wind"></i>風向き</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="status-banner">初春の風に乗せて！走って離陸、または糸を引いてスタート！</div>
+
+      <!-- Bottom-left touch swipe pad for kite string -->
+      <div id="string-swipe-pad" aria-label="糸の巻き取り・伸ばしスワイプ領域">
+        <div class="swipe-end-label">▲<br>伸ばす</div>
+        <div class="swipe-rail">
+          <div id="string-swipe-thumb"></div>
+        </div>
+        <div class="swipe-end-label down">引く<br>▼</div>
+      </div>
+
+      <div class="hud-bottom">
+        <!-- Ground-Ready Kite Switcher (visible while waiting on ground / after reset) -->
+        <div id="ingame-kite-picker" aria-label="離陸前のカイト切替">
+          <div class="ingame-picker-header">
+            <span>カイト切替</span>
+            <span class="ingame-picker-trait" id="ingame-kite-trait">揚力と安定性のバランスが良く扱いやすい標準タイプ</span>
+          </div>
+          <div class="ingame-kite-row">
+            <button type="button" class="kite-pill-btn active" data-kite-select="wadako" style="--kite-accent:#ff5b4d;" aria-pressed="true">
+              <span class="kite-pill-dot"></span>
+              <span class="kite-pill-text">
+                <span class="kite-pill-name">和凧</span>
+                <span class="kite-pill-tag">バランス型</span>
+              </span>
+            </button>
+            <button type="button" class="kite-pill-btn" data-kite-select="delta" style="--kite-accent:#29c7ff;" aria-pressed="false">
+              <span class="kite-pill-dot"></span>
+              <span class="kite-pill-text">
+                <span class="kite-pill-name">デルタカイト</span>
+                <span class="kite-pill-tag">上昇・スピード型</span>
+              </span>
+            </button>
+            <button type="button" class="kite-pill-btn" data-kite-select="parafoil" style="--kite-accent:#43e096;" aria-pressed="false">
+              <span class="kite-pill-dot"></span>
+              <span class="kite-pill-text">
+                <span class="kite-pill-name">ふわっとカイト</span>
+                <span class="kite-pill-tag">安定・微風型</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="telemetry-pill">
+          <div class="hud-kite-badge" id="hud-kite-badge">
+            <span class="hud-kite-dot" id="hud-kite-dot"></span>
+            <span id="hud-kite-name">和凧</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">糸の長さ</span>
+            <span class="stat-num" id="hud-string">12.0 m</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">糸の張り</span>
+            <div class="tension-track"><div class="tension-fill" id="hud-tension"></div></div>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">タイム</span>
+            <span class="stat-num" id="hud-time">00:00</span>
+          </div>
+        </div>
+        <div class="controls-hint" id="hud-controls-hint">
+          左クリック: 移動 ｜ 右ドラッグ・IJKL: カメラ回転 ｜ ホイール・Space/Shift: 糸操作
+        </div>
+      </div>
+    </div>
+
+    <!-- Clear Screen -->
+    <div id="clear-overlay">
+      <div class="clear-card">
+        <div class="title-badge">祝・クリア達成！</div>
+        <h2 class="clear-title">あっぱれ！雲の上へ到達！</h2>
+        <p class="clear-sub" id="clear-sub">和凧が初春の白い雲を突き抜けて大空に舞い上がった！</p>
+        <div class="clear-stats">
+          <div class="clear-stat-box">
+            <div class="clear-stat-label">クリアタイム</div>
+            <div class="clear-stat-val" id="clear-time">00:00</div>
+          </div>
+          <div class="clear-stat-box">
+            <div class="clear-stat-label">到達高度</div>
+            <div class="clear-stat-val" id="clear-alt">100.0 m</div>
+          </div>
+          <div class="clear-stat-box">
+            <div class="clear-stat-label">最大風速</div>
+            <div class="clear-stat-val" id="clear-wind">14.2 m/s</div>
+          </div>
+          <div class="clear-stat-box">
+            <div class="clear-stat-label">糸の長さ</div>
+            <div class="clear-stat-val" id="clear-string">132.0 m</div>
+          </div>
+        </div>
+        <div class="clear-kite-picker">
+          <div class="kite-picker-label">次のフライトのカイトをえらぶ</div>
+          <div class="ingame-kite-row">
+            <button type="button" class="kite-pill-btn active" data-kite-select="wadako" style="--kite-accent:#ff5b4d;" aria-pressed="true">
+              <span class="kite-pill-dot"></span>
+              <span class="kite-pill-text">
+                <span class="kite-pill-name">和凧</span>
+                <span class="kite-pill-tag">バランス型</span>
+              </span>
+            </button>
+            <button type="button" class="kite-pill-btn" data-kite-select="delta" style="--kite-accent:#29c7ff;" aria-pressed="false">
+              <span class="kite-pill-dot"></span>
+              <span class="kite-pill-text">
+                <span class="kite-pill-name">デルタカイト</span>
+                <span class="kite-pill-tag">上昇・スピード型</span>
+              </span>
+            </button>
+            <button type="button" class="kite-pill-btn" data-kite-select="parafoil" style="--kite-accent:#43e096;" aria-pressed="false">
+              <span class="kite-pill-dot"></span>
+              <span class="kite-pill-text">
+                <span class="kite-pill-name">ふわっとカイト</span>
+                <span class="kite-pill-tag">安定・微風型</span>
+              </span>
+            </button>
+          </div>
+        </div>
+        <button id="replay-btn" class="primary-btn">もう一度あそぶ</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
